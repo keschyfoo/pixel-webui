@@ -26,7 +26,7 @@ Error body: `{"detail": "Clock: bridge ws://192.168.1.50:81 not reachable: ..."}
 ```json
 {
   "config": {"esp_host": "192.168.1.50", "esp_port": 81, "display_address": "", "screen_size": 64},
-  "bridge": {"reachable": true, "fw": "1.0.0", "host": "pixelbridge-1c08", "ip": "192.168.1.50",
+  "bridge": {"reachable": true, "fw": "0.8.0", "host": "pixelbridge-1c08", "ip": "192.168.1.50",
              "wifi_rssi": -38, "uptime_s": 1234, "error": null},
   "display": {"connected": true, "name": "IDM-0B6939", "address": "b7:50:15:0b:69:39", "mtu": 517,
               "interval_ms": 15},

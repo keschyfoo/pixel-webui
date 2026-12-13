@@ -23,6 +23,10 @@ The display protocol comes from [idotmatrix-api-client](https://github.com/marku
 
 ## Quick start
 
+You need an ESP32 running the bridge firmware. The easiest way is the
+[web installer](https://keschyfoo.github.io/esp32-ble-bridge/) (Chrome or Edge, USB cable): it flashes the board,
+sets up WiFi and shows the bridge IP address for `ESP_HOST`.
+
 ```bash
 git clone https://github.com/keschyfoo/pixel-webui.git
 cd pixel-webui
