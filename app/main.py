@@ -3,6 +3,7 @@ import asyncio
 import logging
 import os
 import re
+import shutil
 from datetime import datetime
 from pathlib import Path
 from typing import Literal, Optional
@@ -28,6 +29,28 @@ STATIC_DIR = Path(__file__).parent / "static"
 IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".bmp", ".webp"}
 MEDIA_EXTENSIONS = IMAGE_EXTENSIONS | {".gif"}
 MAX_UPLOAD_BYTES = int(os.environ.get("MAX_UPLOAD_MB", "20")) * 1024 * 1024
+EXAMPLES_DIR = Path(__file__).parent.parent / "examples"
+log = logging.getLogger("pixel")
+
+
+def seed_examples() -> None:
+    """Copies the example GIFs into an empty media folder, once. Deleted examples do not come back."""
+    marker = DATA_DIR / ".examples-seeded"
+    if os.environ.get("SEED_EXAMPLES", "true").lower() in ("0", "false", "no") or marker.exists():
+        return
+    has_media = any(p.suffix.lower() in MEDIA_EXTENSIONS for p in MEDIA_DIR.iterdir() if p.is_file())
+    if not has_media and EXAMPLES_DIR.is_dir():
+        for gif in sorted(EXAMPLES_DIR.glob("*.gif")):
+            shutil.copyfile(gif, MEDIA_DIR / gif.name)
+            log.info("added example %s", gif.name)
+    try:
+        DATA_DIR.mkdir(parents=True, exist_ok=True)
+        marker.touch()
+    except OSError as e:
+        log.warning("cannot write %s: %s", marker, e)
+
+
+seed_examples()
 
 store = ConfigStore(DATA_DIR / "config.json", Config(
     esp_host=os.environ.get("ESP_HOST", ""),
@@ -36,7 +59,7 @@ store = ConfigStore(DATA_DIR / "config.json", Config(
     screen_size=int(os.environ.get("SCREEN_SIZE", "64")),
 ))
 display = DisplayService(store, DATA_DIR / "state.json")
-app = FastAPI(title="Pixel Display", version="0.8.0")
+app = FastAPI(title="Pixel Display", version="0.8.1")
 
 
 @app.middleware("http")

@@ -22,6 +22,7 @@ services:
       TZ: ${TZ:-Europe/Berlin}           # time zone of the clock
       MAX_UPLOAD_MB: ${MAX_UPLOAD_MB:-20}
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      SEED_EXAMPLES: ${SEED_EXAMPLES:-true}  # copy the example GIFs into an empty media folder on first start
     volumes:
       # your GIFs and pictures: everything in this folder shows up in the library,
       # uploads through the web UI land here as well

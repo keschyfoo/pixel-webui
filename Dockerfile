@@ -15,6 +15,7 @@ WORKDIR /srv
 COPY requirements.txt .
 RUN pip install -r requirements.txt
 COPY app ./app
+COPY examples/*.gif ./examples/
 
 # The compose file can run the container with the UID/GID of the host user (PUID/PGID),
 # so files in the mounted folders stay owned by that user.

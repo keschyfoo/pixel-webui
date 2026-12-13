@@ -35,6 +35,7 @@ docker compose up -d --build
 | `TZ` | `Europe/Berlin` | Time zone for the display clock |
 | `MAX_UPLOAD_MB` | `20` | Upload limit in MB |
 | `LOG_LEVEL` | `INFO` | Python log level |
+| `SEED_EXAMPLES` | `true` | On the first start, copy the [example GIFs](../examples/) into an empty media folder |
 
 Settings saved in the UI (`/data/config.json`) take precedence over `ESP_*`, `DISPLAY_ADDRESS` and `SCREEN_SIZE`.
 Delete that file to go back to the environment values.
