@@ -28,7 +28,7 @@ Error body: `{"detail": "Clock: bridge ws://192.168.1.50:81 not reachable: ..."}
   "config": {"esp_host": "192.168.1.50", "esp_port": 81, "display_address": "", "screen_size": 64},
   "bridge": {"reachable": true, "fw": "0.8.0", "host": "pixelbridge-1c08", "ip": "192.168.1.50",
              "wifi_rssi": -38, "uptime_s": 1234, "error": null},
-  "display": {"connected": true, "name": "IDM-0B6939", "address": "b7:50:15:0b:69:39", "mtu": 517,
+  "display": {"connected": true, "name": "IDM-5A31D4", "address": "c8:2e:47:5a:31:d4", "mtu": 517,
               "interval_ms": 15},
   "job": {"label": "GIF", "media": "cat.gif", "phase": "transferring", "done": 12, "total": 54,
           "size_bytes": 220566, "estimated_seconds": 29.7, "started_at": 1797161669.1,
