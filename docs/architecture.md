@@ -53,6 +53,25 @@ When the socket closes, every pending future fails and the library's disconnect 
 does it wait for the oldest. `flush()` waits for all of them and runs before reads, subscriptions and disconnects.
 A failed write raises `BridgeError` on the next `write()` or `flush()`.
 
+### Lost display link
+
+The link to the display can die in three ways, and all of them end in `_link_lost()`, which marks the transport as
+disconnected and runs the library's disconnect callback:
+
+| Sign | Where it is noticed |
+|------|---------------------|
+| The bridge sends `{"ev":"disconnected"}` | `_handle_text()` |
+| An `ack` with `"ok": false` (the bridge gave up on a write) | `_handle_text()`, as soon as it arrives, not when the pipelined write is awaited |
+| The WebSocket closes | `_read_loop()` |
+
+A failed ack counts as a lost link even without a `disconnected` event: on a weak signal the bridge can lose the
+link without reporting it. Queued writes behind a failed one are dropped, so the next action starts clean.
+
+`DisplayService` builds on this. When the link is lost while an action runs, it cancels the action (the library
+first finishes the packet in flight, which can take up to 5 s). When an action fails for another reason, it asks the
+bridge (`check_link()`, a `status` op) whether the link is still up. Either way it connects again and runs the action
+once more, so a dropout costs one retry instead of a failed click.
+
 Why: the ESP32 must keep WiFi power saving on while Bluetooth runs, so each WiFi round trip costs 15–100 ms.
 Waiting for every ack made a 220 KB GIF take 50 s; pipelining brought it to about 30 s. The library still waits
 for the display's own acknowledgement after every 4 KB packet, so at most one packet is in flight.

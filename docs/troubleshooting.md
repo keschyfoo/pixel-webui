@@ -11,6 +11,12 @@
 The bridge did not see the display: it is off, out of range, or connected to something else (the iDotMatrix app,
 Home Assistant, a second bridge). Close the other connection, or power-cycle the display.
 
+## "connect: connection failed" or actions fail now and then
+
+The Bluetooth signal between the bridge and the display is weak. The bridge's `/` status page and the bridge
+scan show the RSSI; below about −80 dBm the link drops easily. Move the ESP32 closer to the display. After a
+dropout the next action connects again on its own and retries once.
+
 ## The first action takes several seconds
 
 Connecting includes a 5 s Bluetooth scan on the bridge. The connection stays open afterwards.

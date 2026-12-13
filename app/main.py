@@ -59,7 +59,7 @@ store = ConfigStore(DATA_DIR / "config.json", Config(
     screen_size=int(os.environ.get("SCREEN_SIZE", "64")),
 ))
 display = DisplayService(store, DATA_DIR / "state.json")
-app = FastAPI(title="Pixel Display", version="0.8.1")
+app = FastAPI(title="Pixel Display", version="0.8.2")
 
 
 @app.middleware("http")

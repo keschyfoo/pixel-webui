@@ -92,7 +92,8 @@ class EspTransport:
         Writes are pipelined: up to `WRITE_WINDOW` of them are on their way at once and `write` only waits when the
         window is full. The bridge performs them strictly in order. Waiting for every single acknowledgement would add
         a WiFi round trip (30-100 ms, the ESP32 has to keep WiFi power saving on while Bluetooth runs) to every write.
-        A failed write is reported by the next call to `write` or `flush`.
+        A failed write is reported by the next call to `write` or `flush`. It also counts as a lost display link,
+        so the next action connects again (cheap if the bridge still has the link).
         """
         self._raise_failed_write()
         ws = self._require_ws()
@@ -134,6 +135,20 @@ class EspTransport:
         await self._open_ws()
         return await self._control({"op": "status"}, ("status",), 5)
 
+    async def check_link(self) -> bool:
+        """Asks the bridge whether it still has the display link; a dead link is handled like a disconnect."""
+        if not self.is_connected:
+            return False
+        try:
+            status = await self._control({"op": "status"}, ("status",), 3)
+        except Exception as e:  # noqa: BLE001
+            self._link_lost(f"bridge status failed: {e}")
+            return False
+        if status.get("ble") != "connected":
+            self._link_lost("the bridge has no display link")
+            return False
+        return True
+
     # -- internals -------------------------------------------------------------------------------
 
     async def _await_write(self, seq: int) -> None:
@@ -150,7 +165,22 @@ class EspTransport:
     def _raise_failed_write(self) -> None:
         if self._write_failed:
             self._write_failed = False
+            # writes queued behind the failed one are pointless now; the next action must start clean
+            self._drop_pending_writes()
             raise BridgeError("the bridge could not write to the display")
+
+    def _drop_pending_writes(self) -> None:
+        for seq in self._pending_writes:
+            future = self._acks.pop(seq, None)
+            if future is not None and not future.done():
+                future.cancel()
+        self._pending_writes.clear()
+
+    def _link_lost(self, reason: str) -> None:
+        if self._ble_connected:
+            log.warning("display link lost: %s", reason)
+            self._ble_connected = False
+            self._on_disconnected()
 
     def _require_ws(self) -> websockets.ClientConnection:
         if self._ws is None:
@@ -229,16 +259,20 @@ class EspTransport:
             self._ws = None
             self._reader = None
             self._fail_pending(BridgeError("connection to the bridge lost"))
-            if self._ble_connected:
-                self._ble_connected = False
-                self._on_disconnected()
+            self._link_lost("connection to the bridge lost")
 
     def _handle_text(self, msg: dict) -> None:
         ev = msg.get("ev")
         if ev == "ack":
+            ok = bool(msg.get("ok"))
             future = self._acks.get(msg.get("seq"))
             if future is not None and not future.done():
-                future.set_result(bool(msg.get("ok")))
+                future.set_result(ok)
+            if not ok:
+                # Handled right away, not when the pipelined write is awaited: the bridge retries a write for a while
+                # before it gives up, so the link is most likely gone even if no "disconnected" event comes.
+                self._write_failed = True
+                self._link_lost("the bridge could not write to the display")
             return
         if ev == "read":
             future = self._reads.get(msg.get("id"))
@@ -254,10 +288,8 @@ class EspTransport:
         if future is not None and not future.done():
             future.set_result(msg)
             return
-        if ev == "disconnected" and self._ble_connected:
-            log.info("bridge reports: display disconnected")
-            self._ble_connected = False
-            self._on_disconnected()
+        if ev == "disconnected":
+            self._link_lost("the bridge reports that the display disconnected")
 
     def _fail_pending(self, error: Exception) -> None:
         for futures in (self._acks, self._reads, self._events):

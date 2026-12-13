@@ -60,6 +60,10 @@ class JobCancelled(Exception):
     pass
 
 
+class LinkLost(Exception):
+    """The display link went down while an action ran."""
+
+
 class DisplayService:
     def __init__(self, store: ConfigStore, state_path: Path) -> None:
         self.store = store
@@ -71,6 +75,7 @@ class DisplayService:
         self.now_showing: Optional[dict] = None
         self.last_error: Optional[str] = None
         self._task: Optional[asyncio.Task] = None
+        self._link_lost_in_task = False
         self._bridge_cache: tuple[float, dict] = (0.0, {})
         self._load_state()
 
@@ -101,7 +106,14 @@ class DisplayService:
 
     def _make_client(self) -> IDotMatrixClient:
         def factory(_address, on_disconnected):
-            self.transport = EspTransport(self.bridge_url, self.config.display_address or None, on_disconnected)
+            def lost():
+                on_disconnected()
+                # do not let a running action wait for answers that cannot come any more
+                if self._task is not None and not self._task.done():
+                    self._link_lost_in_task = True
+                    self._task.cancel()
+
+            self.transport = EspTransport(self.bridge_url, self.config.display_address or None, lost)
             return self.transport
 
         return IDotMatrixClient(
@@ -129,19 +141,19 @@ class DisplayService:
         showing: Optional[dict] = None,
         media: Optional[str] = None,
     ) -> Any:
-        """Runs `action` with a connected client, one at a time. `showing` describes the result for the UI."""
+        """
+        Runs `action` with a connected client, one at a time. `showing` describes the result for the UI.
+        If the display link turns out to be dead, it connects again and runs `action` once more.
+        """
         async with self.lock:
             self.job = Job(label=label, media=media)
             try:
-                client = await self._ensure_connected()
-                self.job.phase = "preparing"
-                self._task = asyncio.ensure_future(action(client))
                 try:
-                    result = await self._task
-                except asyncio.CancelledError:
-                    if self._task.cancelled():
-                        raise JobCancelled(f"{label} cancelled") from None
-                    raise
+                    result = await self._run_once(label, action)
+                except LinkLost as e:
+                    log.warning("%s: %s, connecting again", label, e)
+                    self.job = Job(label=label, media=media)
+                    result = await self._run_once(label, action)
                 self.last_error = None
                 if showing is not None:
                     self.now_showing = {**showing, "since": time.time()}
@@ -156,6 +168,33 @@ class DisplayService:
             finally:
                 self._task = None
                 self.job = None
+
+    async def _run_once(self, label: str, action: Callable[[IDotMatrixClient], Awaitable[Any]]) -> Any:
+        client = await self._ensure_connected()
+        self.job.phase = "preparing"
+        self._link_lost_in_task = False
+        self._task = asyncio.ensure_future(action(client))
+        try:
+            return await self._task
+        except asyncio.CancelledError:
+            if not self._task.cancelled():
+                raise
+            if self._link_lost_in_task:
+                raise LinkLost("the display disconnected") from None
+            raise JobCancelled(f"{label} cancelled") from None
+        except Exception as e:
+            # A link that died silently looks like a write error or a missing answer from the display.
+            if self._link_lost_in_task or not await self._link_ok():
+                raise LinkLost(f"the display disconnected ({e})") from e
+            raise
+
+    async def _link_ok(self) -> bool:
+        if self.transport is None:
+            return False
+        try:
+            return await self.transport.check_link()
+        except Exception:  # noqa: BLE001
+            return False
 
     def cancel(self) -> bool:
         if self._task is not None and not self._task.done():
