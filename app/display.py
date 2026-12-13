@@ -4,7 +4,7 @@ import json
 import logging
 import time
 from collections.abc import Awaitable, Callable
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Optional
@@ -41,17 +41,51 @@ class ConfigStore:
         self.config = config
 
 
+@dataclass
+class Job:
+    """What the display is busy with right now, for the progress shown in the UI."""
+
+    label: str
+    media: Optional[str] = None  # file name, for media transfers
+    phase: str = "connecting"  # connecting | preparing | transferring
+    done: int = 0
+    total: int = 0
+    size_bytes: int = 0
+    estimated_seconds: float = 0.0
+    started_at: float = field(default_factory=time.time)
+    transfer_started_at: Optional[float] = None
+
+
+class JobCancelled(Exception):
+    pass
+
+
 class DisplayService:
-    def __init__(self, store: ConfigStore) -> None:
+    def __init__(self, store: ConfigStore, state_path: Path) -> None:
         self.store = store
+        self.state_path = state_path
         self.client: Optional[IDotMatrixClient] = None
         self.transport: Optional[EspTransport] = None
         self.lock = asyncio.Lock()
-        self.busy: Optional[str] = None
-        self.progress: Optional[tuple[int, int]] = None
+        self.job: Optional[Job] = None
+        self.now_showing: Optional[dict] = None
         self.last_error: Optional[str] = None
-        self.last_ok: Optional[str] = None
+        self._task: Optional[asyncio.Task] = None
         self._bridge_cache: tuple[float, dict] = (0.0, {})
+        self._load_state()
+
+    def _load_state(self) -> None:
+        """What was shown last survives a restart of the container (the display keeps showing it)."""
+        try:
+            self.now_showing = json.loads(self.state_path.read_text()).get("now_showing")
+        except (OSError, ValueError):
+            self.now_showing = None
+
+    def _save_state(self) -> None:
+        try:
+            self.state_path.write_text(json.dumps({"now_showing": self.now_showing}))
+        except OSError:
+            log.warning("could not write %s", self.state_path)
 
     @property
     def config(self) -> Config:
@@ -79,7 +113,7 @@ class DisplayService:
 
     async def _ensure_connected(self) -> IDotMatrixClient:
         if not self.config.esp_host:
-            raise RuntimeError("Keine ESP32-Adresse eingetragen")
+            raise RuntimeError("no ESP32 address configured (see Settings)")
         if self.client is None:
             self.client = self._make_client()
         if not self.connected:
@@ -88,28 +122,61 @@ class DisplayService:
             await self.client.common.set_time(datetime.now())
         return self.client
 
-    async def run(self, label: str, action: Callable[[IDotMatrixClient], Awaitable[Any]]) -> Any:
+    async def run(
+        self,
+        label: str,
+        action: Callable[[IDotMatrixClient], Awaitable[Any]],
+        showing: Optional[dict] = None,
+        media: Optional[str] = None,
+    ) -> Any:
+        """Runs `action` with a connected client, one at a time. `showing` describes the result for the UI."""
         async with self.lock:
-            self.busy = label
-            self.progress = None
+            self.job = Job(label=label, media=media)
             try:
                 client = await self._ensure_connected()
-                result = await action(client)
+                self.job.phase = "preparing"
+                self._task = asyncio.ensure_future(action(client))
+                try:
+                    result = await self._task
+                except asyncio.CancelledError:
+                    if self._task.cancelled():
+                        raise JobCancelled(f"{label} cancelled") from None
+                    raise
                 self.last_error = None
-                self.last_ok = label
+                if showing is not None:
+                    self.now_showing = {**showing, "since": time.time()}
+                    self._save_state()
                 return result
+            except JobCancelled:
+                raise
             except Exception as e:
                 log.exception("%s failed", label)
                 self.last_error = f"{label}: {e}"
                 raise
             finally:
-                self.busy = None
-                self.progress = None
+                self._task = None
+                self.job = None
+
+    def cancel(self) -> bool:
+        if self._task is not None and not self._task.done():
+            self._task.cancel()
+            return True
+        return False
+
+    def start_transfer(self, size_bytes: int, estimated_seconds: float) -> None:
+        if self.job is not None:
+            self.job.phase = "transferring"
+            self.job.size_bytes = size_bytes
+            self.job.estimated_seconds = estimated_seconds
+            self.job.transfer_started_at = time.time()
 
     def report_progress(self, done: int, total: int) -> None:
-        self.progress = (done, total)
+        if self.job is not None:
+            self.job.done = done
+            self.job.total = total
 
     async def disconnect(self) -> None:
+        self.cancel()
         async with self.lock:
             if self.client is not None:
                 try:
@@ -126,8 +193,8 @@ class DisplayService:
 
     async def bridge_status(self) -> dict:
         """The status of the bridge itself, also when no display is connected (cached for a few seconds)."""
-        if self.transport is not None and self.transport.is_connected:
-            return self.transport.status
+        if self.connected:
+            return {**self.transport.status, "reachable": True}
         cached_at, cached = self._bridge_cache
         if time.monotonic() - cached_at < 5:
             return cached
@@ -149,10 +216,12 @@ class DisplayService:
         return {
             "config": asdict(self.config),
             "bridge": {
-                "reachable": bridge.get("reachable", self.connected),
+                "reachable": bridge.get("reachable", False),
                 "fw": bridge.get("fw"),
                 "host": bridge.get("host"),
+                "ip": bridge.get("ip"),
                 "wifi_rssi": bridge.get("wifi_rssi"),
+                "uptime_s": bridge.get("uptime_s"),
                 "error": bridge.get("error"),
             },
             "display": {
@@ -160,9 +229,10 @@ class DisplayService:
                 "name": transport_status.get("name"),
                 "address": transport_status.get("addr"),
                 "mtu": transport_status.get("mtu"),
+                "interval_ms": transport_status.get("interval_ms"),
             },
-            "busy": self.busy,
-            "progress": self.progress,
+            "job": asdict(self.job) if self.job else None,
+            "now_showing": self.now_showing,
             "last_error": self.last_error,
-            "last_ok": self.last_ok,
+            "server_time": time.time(),
         }

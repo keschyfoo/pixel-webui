@@ -3,7 +3,6 @@ import asyncio
 import logging
 import os
 import re
-import uuid
 from datetime import datetime
 from pathlib import Path
 from typing import Literal, Optional
@@ -17,16 +16,18 @@ from idotmatrix.modules.text import TextColorMode, TextMode
 from idotmatrix.util.image_utils import ResizeMode
 from pydantic import BaseModel, Field
 
-from .display import Config, ConfigStore, DisplayService
+from .display import Config, ConfigStore, DisplayService, JobCancelled
 
 logging.basicConfig(level=os.environ.get("LOG_LEVEL", "INFO"), format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 
 DATA_DIR = Path(os.environ.get("DATA_DIR", "/data"))
-MEDIA_DIR = DATA_DIR / "media"
+# GIFs and pictures; usually a bind mount, so files can be dropped in from the host as well
+MEDIA_DIR = Path(os.environ.get("MEDIA_DIR", DATA_DIR / "media"))
 MEDIA_DIR.mkdir(parents=True, exist_ok=True)
 STATIC_DIR = Path(__file__).parent / "static"
 IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".bmp", ".webp"}
-MAX_UPLOAD_BYTES = 20 * 1024 * 1024
+MEDIA_EXTENSIONS = IMAGE_EXTENSIONS | {".gif"}
+MAX_UPLOAD_BYTES = int(os.environ.get("MAX_UPLOAD_MB", "20")) * 1024 * 1024
 
 store = ConfigStore(DATA_DIR / "config.json", Config(
     esp_host=os.environ.get("ESP_HOST", ""),
@@ -34,13 +35,24 @@ store = ConfigStore(DATA_DIR / "config.json", Config(
     display_address=os.environ.get("DISPLAY_ADDRESS", ""),
     screen_size=int(os.environ.get("SCREEN_SIZE", "64")),
 ))
-display = DisplayService(store)
-app = FastAPI(title="Pixel Web UI")
+display = DisplayService(store, DATA_DIR / "state.json")
+app = FastAPI(title="Pixel Display", version="1.1.0")
 
 
-async def run(label: str, action):
+@app.middleware("http")
+async def revalidate_ui_files(request, call_next):
+    """The UI files are small: let browsers revalidate them (ETag), so an update shows up right away."""
+    response = await call_next(request)
+    if not request.url.path.startswith(("/api/", "/media/")):
+        response.headers["Cache-Control"] = "no-cache"
+    return response
+
+
+async def run(label: str, action, showing: Optional[dict] = None, media: Optional[str] = None):
     try:
-        await display.run(label, action)
+        await display.run(label, action, showing=showing, media=media)
+    except JobCancelled as e:
+        raise HTTPException(status_code=409, detail=str(e)) from e
     except Exception as e:
         raise HTTPException(status_code=502, detail=f"{label}: {e}") from e
     return {"ok": True}
@@ -55,7 +67,7 @@ def rgb(hex_color: str) -> tuple[int, int, int]:
 
 def media_path(name: str) -> Path:
     path = (MEDIA_DIR / name).resolve()
-    if path.parent != MEDIA_DIR.resolve() or not path.is_file():
+    if path.parent != MEDIA_DIR.resolve() or not path.is_file() or path.suffix.lower() not in MEDIA_EXTENSIONS:
         raise HTTPException(status_code=404, detail="not found")
     return path
 
@@ -83,13 +95,18 @@ async def set_config(body: ConfigIn):
 @app.post("/api/connect")
 async def connect():
     # `run` connects first, there is nothing else to do
-    return await run("Verbinden", lambda _client: asyncio.sleep(0))
+    return await run("Connecting", lambda _client: asyncio.sleep(0))
 
 
 @app.post("/api/disconnect")
 async def disconnect():
     await display.disconnect()
     return {"ok": True}
+
+
+@app.post("/api/cancel")
+async def cancel():
+    return {"cancelled": display.cancel()}
 
 
 # -- basics ----------------------------------------------------------------------------------------
@@ -104,28 +121,21 @@ class BrightnessIn(BaseModel):
 
 @app.post("/api/power")
 async def power(body: PowerIn):
-    return await run("Einschalten" if body.on else "Ausschalten",
+    return await run("Turning on" if body.on else "Turning off",
                      lambda c: c.turn_on() if body.on else c.turn_off())
 
 
 @app.post("/api/brightness")
 async def brightness(body: BrightnessIn):
-    return await run("Helligkeit", lambda c: c.set_brightness(body.percent))
+    return await run("Brightness", lambda c: c.set_brightness(body.percent))
 
 
 @app.post("/api/sync-time")
 async def sync_time():
-    return await run("Uhrzeit stellen", lambda c: c.common.set_time(datetime.now()))
+    return await run("Setting the time", lambda c: c.common.set_time(datetime.now()))
 
 
 # -- clock, text, color, effect --------------------------------------------------------------------
-
-class ClockIn(BaseModel):
-    style: int = Field(default=0, ge=0, le=7)
-    color: str = "#ffffff"
-    show_date: bool = True
-    hour24: bool = True
-
 
 @app.get("/api/options")
 async def options():
@@ -138,10 +148,18 @@ async def options():
     }
 
 
+class ClockIn(BaseModel):
+    style: int = Field(default=0, ge=0, le=7)
+    color: str = "#ffffff"
+    show_date: bool = True
+    hour24: bool = True
+
+
 @app.post("/api/clock")
 async def clock(body: ClockIn):
-    return await run("Uhr", lambda c: c.clock.show(
-        style=body.style, show_date=body.show_date, hour24=body.hour24, color=rgb(body.color)))
+    return await run("Clock", lambda c: c.clock.show(
+        style=body.style, show_date=body.show_date, hour24=body.hour24, color=rgb(body.color)),
+        showing={"kind": "clock", "title": ClockStyle(body.style).name, "color": body.color})
 
 
 class TextIn(BaseModel):
@@ -159,7 +177,8 @@ async def text(body: TextIn):
     return await run("Text", lambda c: c.text.show_text(
         body.text, font_size=body.font_size, text_mode=body.mode, speed=body.speed,
         text_color_mode=body.color_mode, text_color=rgb(body.color),
-        text_bg_color=rgb(body.bg_color) if body.bg_color else None))
+        text_bg_color=rgb(body.bg_color) if body.bg_color else None),
+        showing={"kind": "text", "title": body.text, "color": body.color})
 
 
 class ColorIn(BaseModel):
@@ -168,7 +187,8 @@ class ColorIn(BaseModel):
 
 @app.post("/api/color")
 async def color(body: ColorIn):
-    return await run("Farbe", lambda c: c.color.show_color(rgb(body.color)))
+    return await run("Solid color", lambda c: c.color.show_color(rgb(body.color)),
+                     showing={"kind": "color", "title": body.color, "color": body.color})
 
 
 class EffectIn(BaseModel):
@@ -178,28 +198,41 @@ class EffectIn(BaseModel):
 
 @app.post("/api/effect")
 async def effect(body: EffectIn):
-    return await run("Effekt", lambda c: c.effect.show(style=body.style, colors=[rgb(x) for x in body.colors]))
+    return await run("Effect", lambda c: c.effect.show(style=body.style, colors=[rgb(x) for x in body.colors]),
+                     showing={"kind": "effect", "title": EffectStyle(body.style).name, "colors": body.colors})
 
 
 # -- media library ---------------------------------------------------------------------------------
 
 @app.get("/api/media")
 async def list_media():
-    files = sorted(MEDIA_DIR.iterdir(), key=lambda p: p.stat().st_mtime, reverse=True)
-    return [{"name": p.name, "type": "gif" if p.suffix.lower() == ".gif" else "image", "size": p.stat().st_size}
-            for p in files if p.is_file()]
+    files = [p for p in MEDIA_DIR.iterdir()
+             if p.is_file() and not p.name.startswith(".") and p.suffix.lower() in MEDIA_EXTENSIONS]
+    files.sort(key=lambda p: p.stat().st_mtime, reverse=True)
+    return [{"name": p.name, "type": "gif" if p.suffix.lower() == ".gif" else "image",
+             "size": p.stat().st_size, "modified": p.stat().st_mtime} for p in files]
+
+
+def unique_name(filename: str) -> str:
+    """Keeps the original name (made safe), adds a counter if the file exists already."""
+    path = Path(filename)
+    stem = re.sub(r"[^A-Za-z0-9_.-]+", "_", path.stem).strip("._")[:60] or "image"
+    ext = path.suffix.lower()
+    name, counter = f"{stem}{ext}", 2
+    while (MEDIA_DIR / name).exists():
+        name, counter = f"{stem}-{counter}{ext}", counter + 1
+    return name
 
 
 @app.post("/api/media")
 async def upload_media(file: UploadFile = File(...)):
     ext = Path(file.filename or "").suffix.lower()
-    if ext not in IMAGE_EXTENSIONS | {".gif"}:
-        raise HTTPException(status_code=415, detail="nur PNG, JPG, BMP, WebP oder GIF")
+    if ext not in MEDIA_EXTENSIONS:
+        raise HTTPException(status_code=415, detail="only PNG, JPG, BMP, WebP or GIF files")
     data = await file.read(MAX_UPLOAD_BYTES + 1)
     if len(data) > MAX_UPLOAD_BYTES:
-        raise HTTPException(status_code=413, detail="Datei zu groß (max. 20 MB)")
-    stem = re.sub(r"[^A-Za-z0-9_-]+", "_", Path(file.filename).stem)[:40] or "bild"
-    name = f"{stem}-{uuid.uuid4().hex[:6]}{ext}"
+        raise HTTPException(status_code=413, detail=f"file too large (max. {MAX_UPLOAD_BYTES // 1024 // 1024} MB)")
+    name = unique_name(file.filename)
     (MEDIA_DIR / name).write_bytes(data)
     return {"name": name}
 
@@ -224,11 +257,23 @@ class ShowIn(BaseModel):
 async def show_media(name: str, body: ShowIn):
     path = media_path(name)
     resize = ResizeMode(body.resize)
-    if path.suffix.lower() == ".gif":
-        return await run("GIF", lambda c: c.gif.upload_gif_file(
-            path, resize_mode=resize, palletize=True, progress=display.report_progress))
-    return await run("Bild", lambda c: c.image.show_image_file(
-        path, resize_mode=resize, palletize=body.pixel_art, progress=display.report_progress))
+    is_gif = path.suffix.lower() == ".gif"
+
+    async def send(client):
+        # converting first tells the size of the transfer, so the UI can show a real progress and an estimate
+        if is_gif:
+            converted = await client.gif.convert_gif_file(path, resize_mode=resize, palletize=True)
+        else:
+            converted = await client.image.convert_image_file(path, resize_mode=resize, palletize=body.pixel_art)
+        # measured through the bridge: about 7.5 KB/s, a bit slower than the library's estimate for local Bluetooth
+        display.start_transfer(converted.size_bytes, max(converted.upload_seconds, 0.3 + converted.size_bytes / 7500))
+        if is_gif:
+            await client.gif.upload_gif_data(converted.data, progress=display.report_progress)
+        else:
+            await client.image.show_image_data(converted.data, progress=display.report_progress)
+
+    return await run("GIF" if is_gif else "Image", send, media=name,
+                     showing={"kind": "gif" if is_gif else "image", "title": name, "media": name})
 
 
 # -- UI --------------------------------------------------------------------------------------------

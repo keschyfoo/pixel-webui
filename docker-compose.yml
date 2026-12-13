@@ -1,17 +1,28 @@
+# Pixel Display web UI
+#
+#   cp .env.example .env    # set ESP_HOST (optional, it can also be set in the web UI)
+#   docker compose up -d --build
+#
+# Then open http://<host>:8080
 services:
   pixel-webui:
     build: .
     image: pixel-webui:latest
     container_name: pixel-webui
     restart: unless-stopped
+    # run as the host user, so the mounted folders stay writable and owned by you
+    user: "${PUID:-1000}:${PGID:-1000}"
     ports:
-      - "8080:8080"
+      - "${PORT:-8080}:8080"
     environment:
-      # IP of the ESP32 bridge; can also be set in the web UI
-      ESP_HOST: ""
-      TZ: Europe/Berlin
+      ESP_HOST: ${ESP_HOST:-}            # IP or hostname of the ESP32 bridge
+      ESP_PORT: ${ESP_PORT:-81}
+      DISPLAY_ADDRESS: ${DISPLAY_ADDRESS:-}  # empty: strongest IDM-* display
+      SCREEN_SIZE: ${SCREEN_SIZE:-64}    # 16, 32 or 64
+      TZ: ${TZ:-Europe/Berlin}           # time zone of the clock
     volumes:
-      - pixel-data:/data
-
-volumes:
-  pixel-data:
+      # your GIFs and pictures: everything in this folder shows up in the library,
+      # uploads through the web UI land here as well
+      - ${MEDIA_PATH:-./media}:/media
+      # settings saved in the web UI
+      - ${DATA_PATH:-./data}:/data
