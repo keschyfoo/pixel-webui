@@ -3,6 +3,10 @@
 A web UI in Docker for iDotMatrix pixel displays. It drives the display through the ESP32 bridge
 [esp32-ble-bridge](https://github.com/keschyfoo/esp32-ble-bridge), so the Docker host needs no Bluetooth.
 
+![Library with the "now showing" preview](docs/images/library.webp)
+
+![A 64×64 iDotMatrix display showing a GIF, the clock and an animation](docs/images/display-photos.jpg)
+
 ```
 Browser ──HTTP──> pixel-webui (Docker) ──WebSocket/WiFi──> ESP32 ──BLE──> display
 ```
@@ -20,6 +24,20 @@ The display protocol comes from [idotmatrix-api-client](https://github.com/marku
 - Power, brightness and a "now showing" preview.
 - Dark and light theme, works on phones.
 - REST API with OpenAPI docs at `/docs`.
+
+## Screenshots
+
+**Sending a GIF:** phase, progress, time left and Cancel.
+
+![Transfer progress while a GIF is sent](docs/images/transfer.webp)
+
+| Clock | Scrolling text |
+|-------|----------------|
+| ![Clock styles, colors and options](docs/images/clock.webp) | ![Text with animations, color modes and speed](docs/images/text.webp) |
+
+| Color & effects | Phone, light theme |
+|-----------------|--------------------|
+| ![Solid colors and effects](docs/images/effects.webp) | <img src="docs/images/mobile-light.webp" alt="The UI on a phone in light theme" width="260"> |
 
 ## Quick start
 
