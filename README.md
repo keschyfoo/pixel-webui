@@ -1,7 +1,7 @@
 # pixel-webui
 
 A web UI in Docker for iDotMatrix pixel displays. It drives the display through the ESP32 bridge
-[esp32-ble-bridge](../esp32-ble-bridge), so the Docker host needs no Bluetooth.
+[esp32-ble-bridge](https://github.com/keschyfoo/esp32-ble-bridge), so the Docker host needs no Bluetooth.
 
 ```
 Browser ──HTTP──> pixel-webui (Docker) ──WebSocket/WiFi──> ESP32 ──BLE──> display

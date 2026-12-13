@@ -3,7 +3,7 @@
 ## Requirements
 
 - Docker with the Compose plugin
-- An [esp32-ble-bridge](../../esp32-ble-bridge) in the same network, within Bluetooth range of the display
+- An [esp32-ble-bridge](https://github.com/keschyfoo/esp32-ble-bridge) in the same network, within Bluetooth range of the display
 - The container must reach the bridge on TCP port 81 (default bridge networking is fine)
 
 ## Docker Compose

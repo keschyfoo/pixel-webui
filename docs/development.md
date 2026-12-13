@@ -61,4 +61,4 @@ asyncio.run(main())
 - Display commands belong in idotmatrix-api-client; this app only orchestrates them.
 - Every display action goes through `DisplayService.run()`, so actions never interleave.
 - Long media actions convert first, then call `display.start_transfer()` and pass `display.report_progress`.
-- Keep the bridge protocol in sync with [esp32-ble-bridge](../../esp32-ble-bridge/docs/protocol.md).
+- Keep the bridge protocol in sync with [esp32-ble-bridge](https://github.com/keschyfoo/esp32-ble-bridge/blob/main/docs/protocol.md).

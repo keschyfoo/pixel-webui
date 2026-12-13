@@ -43,7 +43,7 @@ docker compose config --quiet                  # compose file check
 - **Keep `EspTransport` pipelined.** `write()` must not wait for each ack (WiFi round trips through the ESP32 cost
   15–100 ms). Call `flush()` before anything that depends on earlier writes having landed.
 - **Do not reimplement iDotMatrix commands.** Use or extend `idotmatrix-api-client`.
-- **The bridge protocol is a contract** with `../esp32-ble-bridge` ([protocol](../esp32-ble-bridge/docs/protocol.md)).
+- **The bridge protocol is a contract** with `../esp32-ble-bridge` ([protocol](https://github.com/keschyfoo/esp32-ble-bridge/blob/main/docs/protocol.md)).
   Change both sides together.
 - **Media files**: always resolve names through `media_path()` (path traversal and extension checks).
 - **Frontend**: plain HTML/CSS/JS, no build step, no CDN or external requests. Escape user content with
