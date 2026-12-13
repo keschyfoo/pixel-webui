@@ -1,0 +1,295 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pixel Display</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 4 4'><rect width='2' height='2' fill='%23f0f'/><rect x='2' y='2' width='2' height='2' fill='%230ff'/></svg>">
+<style>
+  :root {
+    --bg: #0f1115; --card: #181b22; --line: #2a2f3a; --text: #e7e9ee; --muted: #8a92a3;
+    --accent: #5b8cff; --ok: #3ecf8e; --warn: #f5a524; --err: #ff5c6c; --radius: 12px;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--bg); color: var(--text); }
+  header { position: sticky; top: 0; z-index: 5; display: flex; gap: 16px; align-items: center; flex-wrap: wrap;
+           padding: 14px 20px; background: rgba(15,17,21,.92); backdrop-filter: blur(6px); border-bottom: 1px solid var(--line); }
+  h1 { font-size: 18px; margin: 0; margin-right: auto; letter-spacing: .3px; }
+  h2 { font-size: 15px; margin: 0 0 12px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .6px; }
+  main { display: grid; gap: 16px; padding: 20px; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); max-width: 1400px; margin: 0 auto; }
+  section { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; }
+  section.wide { grid-column: 1 / -1; }
+  .pill { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 99px; background: #222733; font-size: 13px; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+  .dot.ok { background: var(--ok); } .dot.err { background: var(--err); } .dot.warn { background: var(--warn); }
+  label { display: block; font-size: 13px; color: var(--muted); margin: 10px 0 4px; }
+  label.inline { display: inline-flex; align-items: center; gap: 6px; color: var(--text); margin-right: 14px; }
+  input[type=text], input[type=number], select, textarea {
+    width: 100%; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line); background: #10131a; color: var(--text); font: inherit; }
+  input[type=color] { width: 48px; height: 34px; padding: 0; border: 1px solid var(--line); border-radius: 8px; background: none; cursor: pointer; }
+  input[type=range] { width: 100%; }
+  .row { display: flex; gap: 10px; align-items: end; flex-wrap: wrap; }
+  .row > * { flex: 1; }
+  .row > .shrink { flex: 0 0 auto; }
+  button { padding: 8px 14px; border-radius: 8px; border: 1px solid var(--line); background: #232838; color: var(--text); font: inherit; cursor: pointer; }
+  button:hover { border-color: var(--accent); }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button:disabled { opacity: .5; cursor: wait; }
+  .actions { display: flex; gap: 8px; margin-top: 14px; flex-wrap: wrap; }
+  .hint { font-size: 12px; color: var(--muted); margin-top: 6px; }
+  #busy { font-size: 13px; color: var(--warn); min-width: 120px; }
+  #progress { height: 3px; background: var(--accent); width: 0; transition: width .2s; position: absolute; left: 0; bottom: -1px; }
+  #toast { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); padding: 10px 16px; border-radius: 10px;
+           background: #2a1d22; border: 1px solid var(--err); color: #ffd7dc; display: none; max-width: 90vw; z-index: 10; }
+  #toast.ok { background: #18261f; border-color: var(--ok); color: #d4f7e6; }
+  .drop { border: 2px dashed var(--line); border-radius: var(--radius); padding: 18px; text-align: center; color: var(--muted); cursor: pointer; }
+  .drop.over { border-color: var(--accent); color: var(--text); }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 10px; margin-top: 14px; }
+  .tile { position: relative; aspect-ratio: 1; background: #000; border-radius: 8px; overflow: hidden; cursor: pointer; border: 1px solid var(--line); }
+  .tile:hover { border-color: var(--accent); }
+  .tile img { width: 100%; height: 100%; object-fit: contain; image-rendering: pixelated; }
+  .tile .del { position: absolute; top: 4px; right: 4px; padding: 0 7px; font-size: 14px; line-height: 20px; background: rgba(0,0,0,.6); border: 0; }
+  .tile .badge { position: absolute; left: 4px; bottom: 4px; font-size: 10px; padding: 1px 5px; border-radius: 4px; background: rgba(0,0,0,.7); }
+  .colors { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+  .kv { font-size: 13px; color: var(--muted); margin-top: 10px; }
+  .kv b { color: var(--text); font-weight: 500; }
+</style>
+</head>
+<body>
+<header style="position:sticky">
+  <h1>▦ Pixel Display</h1>
+  <span class="pill"><span class="dot" id="bridgeDot"></span><span id="bridgeText">ESP32 …</span></span>
+  <span class="pill"><span class="dot" id="displayDot"></span><span id="displayText">Display …</span></span>
+  <span id="busy"></span>
+  <div id="progress"></div>
+</header>
+
+<main>
+  <section>
+    <h2>Verbindung</h2>
+    <div class="row">
+      <div><label for="espHost">ESP32-Adresse (IP)</label><input id="espHost" type="text" placeholder="z. B. 10.0.0.151"></div>
+      <div class="shrink" style="width:90px"><label for="espPort">Port</label><input id="espPort" type="number" value="81"></div>
+    </div>
+    <div class="row">
+      <div><label for="displayAddr">Display-Adresse</label><input id="displayAddr" type="text" placeholder="leer = automatisch"></div>
+      <div class="shrink" style="width:110px"><label for="screenSize">Größe</label>
+        <select id="screenSize"><option>64</option><option>32</option><option>16</option></select></div>
+    </div>
+    <div class="actions">
+      <button class="primary" id="saveConfig">Speichern</button>
+      <button id="connectBtn">Verbinden</button>
+      <button id="disconnectBtn">Trennen</button>
+    </div>
+    <div class="kv" id="details"></div>
+  </section>
+
+  <section>
+    <h2>Display</h2>
+    <div class="actions" style="margin-top:0">
+      <button id="onBtn">Einschalten</button>
+      <button id="offBtn">Ausschalten</button>
+      <button id="timeBtn">Uhrzeit stellen</button>
+    </div>
+    <label for="brightness">Helligkeit <span id="brightnessVal">80</span> %</label>
+    <input id="brightness" type="range" min="5" max="100" value="80">
+  </section>
+
+  <section>
+    <h2>Uhr</h2>
+    <label for="clockStyle">Stil</label><select id="clockStyle"></select>
+    <div class="row" style="margin-top:10px; align-items:center">
+      <div class="shrink"><input id="clockColor" type="color" value="#00c8ff"></div>
+      <div><label class="inline"><input id="clockDate" type="checkbox" checked> Datum</label>
+           <label class="inline"><input id="clock24" type="checkbox" checked> 24 h</label></div>
+    </div>
+    <div class="actions"><button class="primary" id="clockBtn">Uhr anzeigen</button></div>
+  </section>
+
+  <section>
+    <h2>Text</h2>
+    <input id="textInput" type="text" placeholder="Hallo Welt" maxlength="500">
+    <div class="row">
+      <div><label for="textMode">Animation</label><select id="textMode"></select></div>
+      <div><label for="textColorMode">Farbmodus</label><select id="textColorMode"></select></div>
+    </div>
+    <div class="row" style="align-items:center">
+      <div class="shrink"><label>Farbe</label><input id="textColor" type="color" value="#ffffff"></div>
+      <div><label for="textSpeed">Tempo <span id="textSpeedVal">80</span></label><input id="textSpeed" type="range" min="5" max="100" value="80"></div>
+    </div>
+    <div class="actions"><button class="primary" id="textBtn">Text anzeigen</button></div>
+  </section>
+
+  <section>
+    <h2>Farbe &amp; Effekt</h2>
+    <div class="row" style="align-items:center">
+      <div class="shrink"><input id="solidColor" type="color" value="#ff3c00"></div>
+      <div><button id="colorBtn">Vollfarbe anzeigen</button></div>
+    </div>
+    <label for="effectStyle">Effekt</label><select id="effectStyle"></select>
+    <div class="colors" style="margin-top:10px" id="effectColors">
+      <input type="color" value="#ff0000"><input type="color" value="#00ff00"><input type="color" value="#0000ff">
+      <button id="addEffectColor" title="Farbe hinzufügen">+</button>
+      <button id="removeEffectColor" title="Farbe entfernen">−</button>
+    </div>
+    <div class="actions"><button class="primary" id="effectBtn">Effekt anzeigen</button></div>
+  </section>
+
+  <section class="wide">
+    <h2>Bilder &amp; GIFs</h2>
+    <div class="drop" id="drop">Dateien hierher ziehen oder <u>auswählen</u> (PNG, JPG, WebP, GIF)
+      <input id="fileInput" type="file" accept=".png,.jpg,.jpeg,.bmp,.webp,.gif" multiple hidden></div>
+    <div class="row" style="margin-top:10px; align-items:center">
+      <div class="shrink" style="width:180px"><label for="resize">Skalierung</label>
+        <select id="resize"><option value="fit">Einpassen</option><option value="fill">Füllen (zuschneiden)</option><option value="stretch">Strecken</option></select></div>
+      <div><label class="inline" style="margin-top:28px"><input id="pixelArt" type="checkbox"> Pixel-Art (Farbpalette reduzieren)</label></div>
+    </div>
+    <div class="hint">Klick auf ein Bild zeigt es auf dem Display an.</div>
+    <div class="grid" id="media"></div>
+  </section>
+</main>
+<div id="toast"></div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+// "RGBSwipeOutline" / "REVERSED_MARQUEE" -> "RGB swipe outline" / "Reversed marquee"
+const fmtName = (s) => {
+  const words = s.includes("_") ? s.split("_") : s.match(/[A-Z]+(?![a-z])|[A-Z]?[a-z]+|\d+/g) || [s];
+  const keepCaps = (w) => /^(RGB)$/.test(w);
+  const text = words.map((w) => (keepCaps(w) ? w : w.toLowerCase())).join(" ");
+  return text.charAt(0).toUpperCase() + text.slice(1);
+};
+let busy = false;
+
+function toast(msg, ok = false) {
+  const t = $("toast");
+  t.textContent = msg; t.className = ok ? "ok" : ""; t.style.display = "block";
+  clearTimeout(toast.timer); toast.timer = setTimeout(() => (t.style.display = "none"), ok ? 2000 : 6000);
+}
+
+async function api(path, body, method) {
+  const opts = { method: method || (body === undefined ? "GET" : "POST"), headers: {} };
+  if (body instanceof FormData) opts.body = body;
+  else if (body !== undefined) { opts.body = JSON.stringify(body); opts.headers["Content-Type"] = "application/json"; }
+  const res = await fetch(path, opts);
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.detail ? (typeof data.detail === "string" ? data.detail : JSON.stringify(data.detail)) : res.statusText);
+  return data;
+}
+
+async function action(btn, path, body, okMsg) {
+  if (btn) btn.disabled = true;
+  busy = true; poll();
+  try { await api(path, body); if (okMsg) toast(okMsg, true); }
+  catch (e) { toast(e.message); }
+  finally { if (btn) btn.disabled = false; busy = false; poll(); }
+}
+
+function fillSelect(sel, names, selected = 0) {
+  sel.innerHTML = names.map((n, i) => `<option value="${i}" ${i === selected ? "selected" : ""}>${fmtName(n)}</option>`).join("");
+}
+
+let configLoaded = false;
+async function poll() {
+  try {
+    const s = await api("/api/status");
+    const b = s.bridge, d = s.display;
+    $("bridgeDot").className = "dot " + (b.reachable ? "ok" : (s.config.esp_host ? "err" : "warn"));
+    $("bridgeText").textContent = b.reachable ? `ESP32 ${b.host || ""}` : (s.config.esp_host ? "ESP32 nicht erreichbar" : "ESP32 nicht eingerichtet");
+    $("displayDot").className = "dot " + (d.connected ? "ok" : "");
+    $("displayText").textContent = d.connected ? `Display ${d.name || ""}` : "Display getrennt";
+    $("busy").textContent = s.busy ? `⏳ ${s.busy}…` : "";
+    $("progress").style.width = s.progress ? `${(100 * s.progress[0] / s.progress[1]).toFixed(0)}%` : "0";
+    $("details").innerHTML = [
+      b.fw && `Firmware <b>${b.fw}</b>`, b.wifi_rssi && `WLAN <b>${b.wifi_rssi} dBm</b>`,
+      d.address && `Display <b>${d.address}</b>`, d.mtu && `MTU <b>${d.mtu}</b>`,
+      s.last_error && `<span style="color:var(--err)">Fehler: ${s.last_error}</span>`,
+    ].filter(Boolean).join(" · ");
+    if (!configLoaded) {
+      configLoaded = true;
+      $("espHost").value = s.config.esp_host; $("espPort").value = s.config.esp_port;
+      $("displayAddr").value = s.config.display_address; $("screenSize").value = s.config.screen_size;
+    }
+  } catch (e) { $("bridgeText").textContent = "Server nicht erreichbar"; }
+}
+
+async function loadMedia() {
+  const items = await api("/api/media");
+  $("media").innerHTML = items.length ? "" : '<div class="hint">Noch keine Bilder hochgeladen.</div>';
+  for (const it of items) {
+    const tile = document.createElement("div");
+    tile.className = "tile"; tile.title = it.name;
+    tile.innerHTML = `<img loading="lazy" src="/media/${encodeURIComponent(it.name)}"><span class="badge">${it.type === "gif" ? "GIF" : "Bild"}</span><button class="del" title="Löschen">×</button>`;
+    tile.onclick = () => action(null, `/api/media/${encodeURIComponent(it.name)}/show`,
+      { resize: $("resize").value, pixel_art: $("pixelArt").checked }, "Angezeigt");
+    tile.querySelector(".del").onclick = async (ev) => {
+      ev.stopPropagation();
+      if (!confirm(`"${it.name}" löschen?`)) return;
+      await api(`/api/media/${encodeURIComponent(it.name)}`, undefined, "DELETE").catch((e) => toast(e.message));
+      loadMedia();
+    };
+    $("media").appendChild(tile);
+  }
+}
+
+async function upload(files) {
+  for (const f of files) {
+    const fd = new FormData(); fd.append("file", f);
+    try { await api("/api/media", fd); } catch (e) { toast(`${f.name}: ${e.message}`); }
+  }
+  loadMedia();
+}
+
+async function init() {
+  const o = await api("/api/options");
+  fillSelect($("clockStyle"), o.clock_styles, 3);
+  fillSelect($("textMode"), o.text_modes, 1);
+  fillSelect($("textColorMode"), o.text_color_modes, 1);
+  fillSelect($("effectStyle"), o.effect_styles, 0);
+
+  $("saveConfig").onclick = () => action($("saveConfig"), "/api/config", {
+    esp_host: $("espHost").value.trim(), esp_port: +$("espPort").value,
+    display_address: $("displayAddr").value.trim(), screen_size: +$("screenSize").value }, "Gespeichert");
+  $("connectBtn").onclick = () => action($("connectBtn"), "/api/connect", {}, "Verbunden");
+  $("disconnectBtn").onclick = () => action($("disconnectBtn"), "/api/disconnect", {}, "Getrennt");
+  $("onBtn").onclick = () => action($("onBtn"), "/api/power", { on: true });
+  $("offBtn").onclick = () => action($("offBtn"), "/api/power", { on: false });
+  $("timeBtn").onclick = () => action($("timeBtn"), "/api/sync-time", {}, "Uhrzeit gestellt");
+  $("brightness").oninput = () => ($("brightnessVal").textContent = $("brightness").value);
+  $("brightness").onchange = () => action(null, "/api/brightness", { percent: +$("brightness").value });
+  $("textSpeed").oninput = () => ($("textSpeedVal").textContent = $("textSpeed").value);
+  $("clockBtn").onclick = () => action($("clockBtn"), "/api/clock", {
+    style: +$("clockStyle").value, color: $("clockColor").value, show_date: $("clockDate").checked, hour24: $("clock24").checked });
+  $("textBtn").onclick = () => action($("textBtn"), "/api/text", {
+    text: $("textInput").value || "Hallo Welt", mode: +$("textMode").value, color_mode: +$("textColorMode").value,
+    color: $("textColor").value, speed: +$("textSpeed").value });
+  $("textInput").onkeydown = (e) => { if (e.key === "Enter") $("textBtn").click(); };
+  $("colorBtn").onclick = () => action($("colorBtn"), "/api/color", { color: $("solidColor").value });
+  $("addEffectColor").onclick = () => {
+    const n = $("effectColors").querySelectorAll("input").length;
+    if (n >= 7) return;
+    const c = document.createElement("input"); c.type = "color"; c.value = "#ffffff";
+    $("effectColors").insertBefore(c, $("addEffectColor"));
+  };
+  $("removeEffectColor").onclick = () => {
+    const inputs = $("effectColors").querySelectorAll("input");
+    if (inputs.length > 2) inputs[inputs.length - 1].remove();
+  };
+  $("effectBtn").onclick = () => action($("effectBtn"), "/api/effect", {
+    style: +$("effectStyle").value, colors: [...$("effectColors").querySelectorAll("input")].map((i) => i.value) });
+
+  const drop = $("drop");
+  drop.onclick = () => $("fileInput").click();
+  $("fileInput").onchange = () => upload($("fileInput").files);
+  drop.ondragover = (e) => { e.preventDefault(); drop.classList.add("over"); };
+  drop.ondragleave = () => drop.classList.remove("over");
+  drop.ondrop = (e) => { e.preventDefault(); drop.classList.remove("over"); upload(e.dataTransfer.files); };
+
+  poll(); loadMedia();
+  setInterval(() => poll(), 2500);
+  setInterval(() => { if (busy) poll(); }, 400);
+}
+init();
+</script>
+</body>
+</html>

@@ -1,0 +1,17 @@
+services:
+  pixel-webui:
+    build: .
+    image: pixel-webui:latest
+    container_name: pixel-webui
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    environment:
+      # IP of the ESP32 bridge; can also be set in the web UI
+      ESP_HOST: ""
+      TZ: Europe/Berlin
+    volumes:
+      - pixel-data:/data
+
+volumes:
+  pixel-data:
