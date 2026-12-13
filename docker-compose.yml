@@ -20,6 +20,8 @@ services:
       DISPLAY_ADDRESS: ${DISPLAY_ADDRESS:-}  # empty: strongest IDM-* display
       SCREEN_SIZE: ${SCREEN_SIZE:-64}    # 16, 32 or 64
       TZ: ${TZ:-Europe/Berlin}           # time zone of the clock
+      MAX_UPLOAD_MB: ${MAX_UPLOAD_MB:-20}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
     volumes:
       # your GIFs and pictures: everything in this folder shows up in the library,
       # uploads through the web UI land here as well
