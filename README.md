@@ -24,6 +24,8 @@ The display protocol comes from [idotmatrix-api-client](https://github.com/marku
 ## Quick start
 
 ```bash
+git clone https://github.com/keschyfoo/pixel-webui.git
+cd pixel-webui
 cp .env.example .env      # set ESP_HOST; on Linux also PUID/PGID (`id -u`, `id -g`)
 docker compose up -d --build
 ```
