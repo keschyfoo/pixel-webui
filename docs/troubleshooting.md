@@ -33,8 +33,10 @@ another item and then the GIF again.
 
 ## Uploads fail with "permission denied"
 
-The container user (`PUID:PGID`) cannot write to `MEDIA_PATH`. Set `PUID`/`PGID` in `.env` to the owner of the
-folder (`id -u`, `id -g`) and recreate the container.
+The app (`PUID:PGID`) cannot write to `MEDIA_PATH` or `DATA_PATH`; the error and the startup log name the folder.
+Since 0.8.3 the container fixes the owner itself on start. It cannot when it runs with `user:` / `--user` (older
+compose files had that line) or when the folder is mounted read-only. Remove the `user:` line and recreate the
+container (`docker compose up -d --build`), or give the folder to the user yourself: `chown -R 1000:1000 media data`.
 
 ## Files copied into the media folder do not appear
 

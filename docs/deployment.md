@@ -47,11 +47,16 @@ Delete that file to go back to the environment values.
 | `MEDIA_PATH` | `/media` | GIFs and pictures (`.gif .png .jpg .jpeg .bmp .webp`), flat, no subfolders |
 | `DATA_PATH` | `/data` | `config.json`, `state.json` |
 
-The container runs as `PUID:PGID`. On Linux set them to your user (`id -u`, `id -g`), otherwise uploads fail
-with "permission denied" in a folder owned by someone else. Docker Desktop (macOS, Windows) maps permissions on
-its own.
+The app runs as `PUID:PGID`. The container starts as root only long enough for `docker-entrypoint.sh` to give
+`/data` and `/media` to that user (`chown -R`, only if the folder belongs to someone else), then drops to it. So
+the folders work even if Docker created them as root. Set `PUID`/`PGID` to your user (`id -u`, `id -g`) to keep
+the files owned by you on the host.
 
-Media can be read-only (`- ./media:/media:ro`) if you do not want uploads and deletes from the UI.
+If you run the container with `user:` / `--user` instead, the entrypoint changes nothing and the folders must be
+writable for that user already; the log says so on start if they are not.
+
+Media can be read-only (`- ./media:/media:ro`) if you do not want uploads and deletes from the UI. In that case
+the entrypoint cannot change its owner; set `PUID`/`PGID` to the folder's owner.
 
 ## Without Compose
 

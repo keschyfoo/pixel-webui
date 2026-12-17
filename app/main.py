@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Literal, Optional
 
 from fastapi import FastAPI, File, HTTPException, UploadFile
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from idotmatrix.modules.clock import ClockStyle
 from idotmatrix.modules.effect import EffectStyle
@@ -39,18 +39,30 @@ def seed_examples() -> None:
     if os.environ.get("SEED_EXAMPLES", "true").lower() in ("0", "false", "no") or marker.exists():
         return
     has_media = any(p.suffix.lower() in MEDIA_EXTENSIONS for p in MEDIA_DIR.iterdir() if p.is_file())
-    if not has_media and EXAMPLES_DIR.is_dir():
-        for gif in sorted(EXAMPLES_DIR.glob("*.gif")):
-            shutil.copyfile(gif, MEDIA_DIR / gif.name)
-            log.info("added example %s", gif.name)
     try:
+        if not has_media and EXAMPLES_DIR.is_dir():
+            for gif in sorted(EXAMPLES_DIR.glob("*.gif")):
+                shutil.copyfile(gif, MEDIA_DIR / gif.name)
+                log.info("added example %s", gif.name)
         DATA_DIR.mkdir(parents=True, exist_ok=True)
         marker.touch()
     except OSError as e:
-        log.warning("cannot write %s: %s", marker, e)
+        log.warning("could not add the example GIFs: %s", e)
+
+
+def not_writable_hint(path) -> str:
+    return (f"{path} is not writable for the user the app runs as ({os.getuid()}:{os.getgid()}). "
+            f"Give the host folder to that user (PUID/PGID), e.g. `chown -R {os.getuid()}:{os.getgid()} <folder>`.")
+
+
+def check_writable() -> None:
+    for folder in (DATA_DIR, MEDIA_DIR):
+        if not os.access(folder, os.W_OK):
+            log.error(not_writable_hint(folder))
 
 
 seed_examples()
+check_writable()
 
 store = ConfigStore(DATA_DIR / "config.json", Config(
     esp_host=os.environ.get("ESP_HOST", ""),
@@ -59,7 +71,16 @@ store = ConfigStore(DATA_DIR / "config.json", Config(
     screen_size=int(os.environ.get("SCREEN_SIZE", "64")),
 ))
 display = DisplayService(store, DATA_DIR / "state.json")
-app = FastAPI(title="Pixel Display", version="0.8.2")
+app = FastAPI(title="Pixel Display", version="0.8.3")
+
+
+@app.exception_handler(PermissionError)
+async def permission_error(_request, e: PermissionError):
+    # a folder mounted from the host belongs to another user: say so instead of "Internal Server Error"
+    log.error("permission denied: %s", e)
+    path = Path(e.filename) if e.filename else None
+    folder = path if path is None or path.is_dir() else path.parent
+    return JSONResponse(status_code=500, content={"detail": f"Permission denied: {not_writable_hint(folder or 'a folder')}"})
 
 
 @app.middleware("http")
