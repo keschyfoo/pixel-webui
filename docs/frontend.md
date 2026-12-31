@@ -29,6 +29,12 @@ Shown while `status.job.media` is set:
 - the library tile shows a progress ring, the document title shows the percentage;
 - after the job ends the sheet shows 100 % for 1.4 s, then hides.
 
+## Gallery
+
+Loaded when the tab is opened for the first time. The browser gets the list and the pictures from our server
+(`/api/gallery`), never from the gallery itself. Search and filters run in the browser, 60 tiles at a time. Clicking
+a picture imports and shows it, the small button only imports it. The tab is hidden if `GALLERY_URL` is empty.
+
 ## Controls
 
 | Helper | Used for |

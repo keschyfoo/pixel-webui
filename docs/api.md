@@ -84,6 +84,17 @@ Text `color` only applies with `color_mode` 1 (RGB).
 
 `pixel_art` reduces the colors of pictures (GIFs are always palettized).
 
+## Online gallery
+
+| Endpoint | Effect |
+|----------|--------|
+| `GET /api/gallery` | `{"enabled", "url", "images": [{"id","title","tags","author","format":"gif"/"png"}]}`; the list is cached for an hour |
+| `GET /api/gallery/{id}/file` | The picture, passed through by the server |
+| `POST /api/gallery/{id}/import` | Copies the picture into the media folder; returns `{"name", "created"}`. `created` is false if the same picture is already there |
+
+Importing does not show the picture; call `POST /api/media/{name}/show` with the returned name. Errors of the gallery
+return 502, an unknown id 404.
+
 ## Examples
 
 ```bash

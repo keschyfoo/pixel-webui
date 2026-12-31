@@ -17,6 +17,8 @@ The display protocol comes from [idotmatrix-api-client](https://github.com/marku
 
 - **Library** of GIFs and pictures from a mounted folder, plus drag & drop uploads. One click shows a file on the
   display (fit, fill or stretch; optional pixel-art color reduction). Comes with five [example GIFs](examples/).
+- **Gallery**: browse, search and import the free 64×64 pictures and GIFs of
+  [Pixel Frames](https://pixelart.foofoo.foo) with one click.
 - **Transfer progress**: phase, percentage, bytes, packets, time left and Cancel while a GIF is sent. The library
   tile and the browser tab title show the progress too.
 - **Clock** (8 styles, color, date, 12/24 h; the time is set automatically), **scrolling text** (9 animations,

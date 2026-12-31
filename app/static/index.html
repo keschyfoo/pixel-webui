@@ -61,6 +61,7 @@
   <main class="main">
     <nav class="tabs" role="tablist">
       <button role="tab" data-tab="library" aria-selected="true"><span data-icon="image"></span>Library</button>
+      <button role="tab" data-tab="gallery" id="galleryTab"><span data-icon="globe"></span>Gallery</button>
       <button role="tab" data-tab="clock"><span data-icon="clock"></span>Clock</button>
       <button role="tab" data-tab="text"><span data-icon="type"></span>Text</button>
       <button role="tab" data-tab="color"><span data-icon="palette"></span>Color &amp; Effects</button>
@@ -94,6 +95,24 @@
         </label>
       </div>
       <div class="grid" id="media"></div>
+    </section>
+
+    <!-- Online gallery -->
+    <section class="panel" data-panel="gallery" hidden>
+      <p class="muted gallery-intro">Free 64×64 pixel art from <a id="galleryLink" target="_blank" rel="noopener noreferrer">Pixel Frames</a>. Click a picture to import it and show it on the display, or <span data-icon="download"></span> to only add it to your library.</p>
+      <div class="toolbar">
+        <div class="segmented" id="galleryFilter" role="radiogroup" aria-label="Filter">
+          <button data-value="all" aria-checked="true">All</button>
+          <button data-value="gif">GIFs</button>
+          <button data-value="png">Pictures</button>
+        </div>
+        <label class="search"><span data-icon="search"></span><input id="gallerySearch" type="search" placeholder="Title or tag"></label>
+        <select id="galleryTag" class="select" aria-label="Tag"><option value="">All tags</option></select>
+        <div class="spacer"></div>
+        <span class="muted" id="galleryCount"></span>
+      </div>
+      <div class="grid" id="gallery"></div>
+      <div class="more"><button class="btn" id="galleryMore" hidden>Show more</button></div>
     </section>
 
     <!-- Clock -->

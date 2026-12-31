@@ -106,11 +106,11 @@ svg.i { width: 18px; height: 18px; flex: none; stroke: currentColor; fill: none;
   padding: 24px clamp(16px, 3vw, 32px) 140px; max-width: 1440px; margin: 0 auto;
 }
 @media (max-width: 900px) {
-  .layout { grid-template-columns: 1fr; }
-  .side { position: static !important; display: grid; grid-template-columns: minmax(0, 220px) minmax(0, 1fr); align-items: start; }
+  .layout { grid-template-columns: minmax(0, 1fr); }
+  .layout .side { position: static; display: grid; grid-template-columns: minmax(0, 220px) minmax(0, 1fr); align-items: start; }
   .chips { order: 3; width: 100%; }
 }
-@media (max-width: 560px) { .side { grid-template-columns: 1fr; } .preview-card .matrix { max-width: 240px; margin: 0 auto; } }
+@media (max-width: 560px) { .layout .side { grid-template-columns: minmax(0, 1fr); } .preview-card .matrix { max-width: 240px; margin: 0 auto; } }
 .side { position: sticky; top: 84px; display: flex; flex-direction: column; gap: 16px; }
 .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 18px; box-shadow: var(--shadow); }
 .card-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; }
@@ -198,6 +198,11 @@ svg.i { width: 18px; height: 18px; flex: none; stroke: currentColor; fill: none;
 .tile .del { width: 30px; height: 30px; border-radius: 9px; border: 0; background: none; color: var(--muted); cursor: pointer; display: grid; place-items: center; }
 .tile .del:hover { color: var(--err); background: rgba(248, 113, 113, .1); }
 .tile .del.confirm { color: #fff; background: var(--err); width: auto; padding: 0 10px; font-size: 12px; font-weight: 600; }
+.tile .tags { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tile .add { width: 30px; height: 30px; border-radius: 9px; border: 0; background: none; color: var(--muted); cursor: pointer; display: grid; place-items: center; flex: none; }
+.tile .add:hover { color: var(--accent); background: var(--accent-soft); }
+.tile .add.done { color: var(--ok); }
+.tile .add:disabled svg.i { animation: spin .8s linear infinite; }
 .badge { position: absolute; top: 8px; left: 8px; z-index: 2; font-size: 10px; font-weight: 700; letter-spacing: .06em; padding: 2px 7px; border-radius: 6px; background: rgba(0, 0, 0, .65); color: #fff; }
 .badge.gif { background: linear-gradient(135deg, #f472b6, var(--accent)); }
 .tile.sending { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
@@ -208,6 +213,11 @@ svg.i { width: 18px; height: 18px; flex: none; stroke: currentColor; fill: none;
 .ring .fg { stroke: var(--accent-2); stroke-linecap: round; transition: stroke-dashoffset .3s var(--ease); }
 .ring .pct { position: absolute; font-weight: 700; font-size: 14px; color: #fff; }
 .ring.indeterminate svg { animation: spin 1s linear infinite; }
+.gallery-intro { margin: 18px 0 0; font-size: 14px; }
+.gallery-intro a { color: var(--accent); }
+.gallery-intro svg.i { width: 15px; height: 15px; vertical-align: -2px; }
+.select { max-width: 190px; padding: 8px 10px; border-radius: 12px; background: var(--surface); border: 1px solid var(--border); color: var(--text); font: inherit; font-size: 13px; }
+.more { display: flex; justify-content: center; margin-top: 18px; }
 .empty { grid-column: 1 / -1; text-align: center; padding: 48px 16px; color: var(--muted); border: 1px dashed var(--border); border-radius: var(--radius); }
 
 /* option cards, chips, swatches */

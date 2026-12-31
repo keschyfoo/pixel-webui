@@ -8,7 +8,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Literal, Optional
 
-from fastapi import FastAPI, File, HTTPException, UploadFile
+from fastapi import FastAPI, File, HTTPException, Response, UploadFile
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from idotmatrix.modules.clock import ClockStyle
@@ -18,6 +18,7 @@ from idotmatrix.util.image_utils import ResizeMode
 from pydantic import BaseModel, Field
 
 from .display import Config, ConfigStore, DisplayService, JobCancelled
+from .gallery import Gallery, GalleryError
 
 logging.basicConfig(level=os.environ.get("LOG_LEVEL", "INFO"), format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 
@@ -71,7 +72,8 @@ store = ConfigStore(DATA_DIR / "config.json", Config(
     screen_size=int(os.environ.get("SCREEN_SIZE", "64")),
 ))
 display = DisplayService(store, DATA_DIR / "state.json")
-app = FastAPI(title="Pixel Display", version="0.8.3")
+gallery = Gallery(os.environ.get("GALLERY_URL", "https://pixelart.foofoo.foo"))
+app = FastAPI(title="Pixel Display", version="0.9.0")
 
 
 @app.exception_handler(PermissionError)
@@ -189,6 +191,7 @@ async def options():
         "text_color_modes": [m.name for m in TextColorMode],
         "effect_styles": [s.name for s in EffectStyle],
         "resize_modes": [m.value for m in ResizeMode],
+        "gallery": gallery.enabled,
     }
 
 
@@ -318,6 +321,50 @@ async def show_media(name: str, body: ShowIn):
 
     return await run("GIF" if is_gif else "Image", send, media=name,
                      showing={"kind": "gif" if is_gif else "image", "title": name, "media": name})
+
+
+# -- online gallery --------------------------------------------------------------------------------
+
+@app.exception_handler(GalleryError)
+async def gallery_error(_request, e: GalleryError):
+    log.warning("%s", e)
+    return JSONResponse(status_code=502, content={"detail": str(e)})
+
+
+async def gallery_image(image_id: str) -> dict:
+    image = (await gallery.images()).get(image_id) if gallery.enabled else None
+    if image is None:
+        raise HTTPException(status_code=404, detail="not in the gallery")
+    return image
+
+
+@app.get("/api/gallery")
+async def list_gallery():
+    """`enabled` is false if GALLERY_URL is empty."""
+    images = (await gallery.images()).values() if gallery.enabled else ()
+    return {"enabled": gallery.enabled, "url": gallery.url,
+            "images": [{k: v for k, v in image.items() if k != "url"} for image in images]}
+
+
+@app.get("/api/gallery/{image_id}/file")
+async def get_gallery_file(image_id: str):
+    image = await gallery_image(image_id)
+    return Response(await gallery.file(image), media_type=f"image/{image['format']}",
+                    headers={"Cache-Control": "max-age=86400"})
+
+
+@app.post("/api/gallery/{image_id}/import")
+async def import_gallery_image(image_id: str):
+    """Copies the picture into the media folder. Importing it again returns the copy that is already there."""
+    image = await gallery_image(image_id)
+    data = await gallery.file(image)
+    suffix = f".{image['format']}"
+    for path in MEDIA_DIR.glob(f"{image_id}*{suffix}"):
+        if path.is_file() and path.stat().st_size == len(data) and path.read_bytes() == data:
+            return {"name": path.name, "created": False}
+    name = unique_name(f"{image_id}{suffix}")
+    (MEDIA_DIR / name).write_bytes(data)
+    return {"name": name, "created": True}
 
 
 # -- UI --------------------------------------------------------------------------------------------

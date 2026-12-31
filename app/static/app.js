@@ -18,6 +18,8 @@ const ICONS = {
   type: '<path d="M4 7V4h16v3M9 20h6M12 4v16"/>',
   palette: '<circle cx="13.5" cy="6.5" r=".5"/><circle cx="17.5" cy="10.5" r=".5"/><circle cx="8.5" cy="7.5" r=".5"/><circle cx="6.5" cy="12.5" r=".5"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.93 0 1.65-.75 1.65-1.69 0-.44-.18-.84-.44-1.13-.29-.29-.44-.65-.44-1.13a1.64 1.64 0 0 1 1.67-1.67h2c3.05 0 5.55-2.5 5.55-5.55C21.96 6.01 17.46 2 12 2Z"/>',
   settings: '<path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/>',
+  globe: '<circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15.3 15.3 0 0 1 0 20 15.3 15.3 0 0 1 0-20Z"/>',
+  download: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/>',
   upload: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m17 8-5-5-5 5"/><path d="M12 3v12"/>',
   search: '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>',
   send: '<path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/>',
@@ -152,6 +154,7 @@ function showTab(name) {
   $$(".tabs button").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.tab === name)));
   $$(".panel").forEach((p) => (p.hidden = p.dataset.panel !== name));
   history.replaceState(null, "", `#${name}`);
+  if (name === "gallery") loadGallery();
 }
 $(".tabs").addEventListener("click", (e) => { const b = e.target.closest("button[data-tab]"); if (b) showTab(b.dataset.tab); });
 
@@ -318,6 +321,7 @@ let resize;
 async function loadMedia() {
   try { media = await api("/api/media"); } catch { return; }
   renderMedia();
+  renderImported();
 }
 
 function renderMedia() {
@@ -408,6 +412,115 @@ async function uploadFiles(files) {
   loadMedia();
 }
 
+// -- online gallery ----------------------------------------------------------------------------------
+const GALLERY_PAGE = 60;
+let gallery = null;
+let galleryLoading = false;
+let galleryFilter;
+let galleryShown = GALLERY_PAGE;
+
+async function loadGallery() {
+  if (gallery || galleryLoading) return;
+  galleryLoading = true;
+  $("#gallery").innerHTML = '<div class="empty">Loading the gallery…</div>';
+  try {
+    const data = await api("/api/gallery");
+    gallery = data.images;
+    $("#galleryLink").href = data.url;
+    const counts = new Map();
+    gallery.forEach((g) => g.tags.forEach((t) => counts.set(t, (counts.get(t) || 0) + 1)));
+    counts.delete("animated"); // the GIF filter does that
+    $("#galleryTag").innerHTML = '<option value="">All tags</option>' + [...counts].filter(([, n]) => n > 1)
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([t, n]) => `<option value="${escapeHtml(t)}">${escapeHtml(t)} (${n})</option>`).join("");
+    renderGallery();
+  } catch (e) {
+    $("#gallery").innerHTML = `<div class="empty">${escapeHtml(e.message)}<br><br><button class="btn" id="galleryRetry">Try again</button></div>`;
+    $("#galleryRetry").onclick = loadGallery;
+  } finally {
+    galleryLoading = false;
+  }
+}
+
+function renderGallery() {
+  if (!gallery) return;
+  const words = $("#gallerySearch").value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const tag = $("#galleryTag").value;
+  const items = gallery.filter((g) => {
+    const text = `${g.title} ${g.tags.join(" ")}`.toLowerCase();
+    return (galleryFilter.value === "all" || g.format === galleryFilter.value)
+      && (!tag || g.tags.includes(tag)) && words.every((w) => text.includes(w));
+  });
+  $("#galleryCount").textContent = `${items.length} picture${items.length === 1 ? "" : "s"}`;
+  $("#galleryMore").hidden = items.length <= galleryShown;
+  // data-name is the name the file gets in the library, so the transfer ring shows up here as well
+  $("#gallery").innerHTML = items.slice(0, galleryShown).map((g) => `
+    <article class="tile" data-id="${escapeHtml(g.id)}" data-name="${escapeHtml(`${g.id}.${g.format}`)}">
+      <span class="badge ${g.format === "gif" ? "gif" : ""}">${g.format === "gif" ? "GIF" : "IMG"}</span>
+      <div class="matrix" tabindex="0" role="button" aria-label="Import ${escapeHtml(g.title)} and show it on the display">
+        <div class="matrix-content"><img loading="lazy" src="/api/gallery/${encodeURIComponent(g.id)}/file" alt=""></div>
+        <div class="matrix-leds"></div>
+        <div class="play"><span>${icon("play")}</span></div>
+      </div>
+      <div class="meta">
+        <div style="min-width:0;flex:1"><div class="name" title="${escapeHtml(`${g.title} by ${g.author}`)}">${escapeHtml(g.title)}</div><div class="sub tags">${escapeHtml(g.tags.join(", "))}</div></div>
+        <button class="add"></button>
+      </div>
+    </article>`).join("") || '<div class="empty">No matches.</div>';
+  renderImported();
+  if (status && status.job && status.job.media) renderTileProgress(status.job.media, null);
+}
+
+function renderImported() {
+  const names = new Set(media.map((m) => m.name));
+  $$("#gallery .tile").forEach((tile) => {
+    const btn = $(".add", tile);
+    if (btn.disabled) return;
+    const done = names.has(tile.dataset.name);
+    btn.classList.toggle("done", done);
+    btn.title = done ? "In your library" : "Add to library";
+    btn.setAttribute("aria-label", btn.title);
+    btn.innerHTML = icon(done ? "check" : "download");
+  });
+}
+
+// Returns the file name in the library, or null if the import failed.
+async function importFromGallery(tile) {
+  const btn = $(".add", tile);
+  if (btn.disabled) return null;
+  btn.disabled = true;
+  btn.innerHTML = icon("loader");
+  try {
+    const { name, created } = await api(`/api/gallery/${encodeURIComponent(tile.dataset.id)}/import`, {});
+    tile.dataset.name = name;
+    toast(created ? `Added ${name} to your library` : `${name} is already in your library`);
+    return name;
+  } catch (e) {
+    toast(e.message, "err");
+    return null;
+  } finally {
+    btn.disabled = false;
+    await loadMedia();
+    renderImported();
+  }
+}
+
+async function importAndShow(tile) {
+  if (status && status.job) { toast("The display is busy, please wait for the current transfer.", "err"); return; }
+  const name = await importFromGallery(tile);
+  if (name) showMedia(name);
+}
+
+$("#gallery").addEventListener("click", (e) => {
+  const tile = e.target.closest(".tile");
+  if (!tile) return;
+  if (e.target.closest(".add")) importFromGallery(tile);
+  else if (e.target.closest(".matrix")) importAndShow(tile);
+});
+$("#gallery").addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && e.target.matches(".matrix")) importAndShow(e.target.closest(".tile"));
+});
+
 // -- clock / text / color / effect -----------------------------------------------------------------
 const CLOCK_ART = [
   "conic-gradient(from 0deg, #ff3b30, #ffcc00, #34c759, #00c8ff, #7c5cff, #ff3b30)",
@@ -481,6 +594,11 @@ async function init() {
   resize = radioGroup($("#resize"));
   screenSize = radioGroup($("#screenSize"));
   $("#search").addEventListener("input", renderMedia);
+  const refilterGallery = () => { galleryShown = GALLERY_PAGE; renderGallery(); };
+  galleryFilter = radioGroup($("#galleryFilter"), refilterGallery);
+  $("#gallerySearch").addEventListener("input", refilterGallery);
+  $("#galleryTag").addEventListener("change", refilterGallery);
+  $("#galleryMore").onclick = () => { galleryShown += GALLERY_PAGE; renderGallery(); };
 
   const options = await api("/api/options");
   const clockStyle = optionCards($("#clockStyles"), options.clock_styles, CLOCK_ART, 3);
@@ -541,7 +659,9 @@ async function init() {
   document.addEventListener("dragover", (e) => e.preventDefault());
   document.addEventListener("drop", (e) => { if (!drop.contains(e.target)) { e.preventDefault(); if (e.dataTransfer.files.length) { showTab("library"); uploadFiles([...e.dataTransfer.files]); } } });
 
-  showTab((location.hash || "#library").slice(1));
+  $("#galleryTab").hidden = !options.gallery;
+  const startTab = (location.hash || "#library").slice(1);
+  showTab(startTab === "gallery" && !options.gallery ? "library" : startTab);
   await poll();
   loadMedia();
   // files can also appear through the mounted media folder

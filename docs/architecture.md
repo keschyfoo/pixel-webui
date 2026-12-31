@@ -19,6 +19,7 @@ flowchart LR
 | [app/main.py](../app/main.py) | FastAPI app: REST endpoints, media library, static UI, request validation (pydantic) |
 | [app/display.py](../app/display.py) | `DisplayService`: one connection, one job at a time, progress, cancel, config and state persistence |
 | [app/esp_transport.py](../app/esp_transport.py) | `EspTransport`: the library's `Transport` interface over the bridge WebSocket |
+| [app/gallery.py](../app/gallery.py) | `Gallery`: client for the Pixel Frames API, caches the list (1 h) and up to 200 pictures in memory |
 | [app/static/](../app/static) | UI: `index.html`, `app.css`, `app.js`, no build step |
 
 ## The display protocol is not ours
